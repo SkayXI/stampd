@@ -1,0 +1,30 @@
+name: stampd_scanner
+description: Stampd barista scanner app — scan customer wallet cards to add stamps.
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # QR / barcode scanning
+  mobile_scanner: ^5.0.0
+
+  # HTTP calls to Stampd API
+  http: ^1.2.0
+
+  # Secure local storage (barista auth token)
+  flutter_secure_storage: ^9.0.0
+
+  # UI
+  cupertino_icons: ^1.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,214 @@
+// Stampd — Prisma Schema
+// Run: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Coffee Shop Clients ───────────────────────────────────────────────────────
+
+model Client {
+  id            String    @id @default(cuid())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Business info
+  shopName      String
+  ownerName     String
+  email         String    @unique
+  phone         String?
+
+  // Plan
+  plan          Plan      @default(STARTER)
+  isActive      Boolean   @default(true)
+  trialEndsAt   DateTime?
+  paidUntil     DateTime?
+
+  // Branding (for wallet card generation)
+  logoUrl       String?
+  primaryColor  String    @default("#4F46E5")
+  secondaryColor String?
+  rewardText    String    @default("Free drink — show to barista!")
+  stampGoal     Int       @default(5)
+
+  // PassKit
+  passkitTemplateId  String?
+
+  // Relations
+  cards         Card[]
+  customers     Customer[]
+  campaigns     Campaign[]
+  baristas      Barista[]
+
+  @@map("clients")
+}
+
+enum Plan {
+  STARTER
+  GROWTH
+  CHAIN
+  MARKETING
+}
+
+// ─── Baristas ─────────────────────────────────────────────────────────────────
+
+model Barista {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id])
+
+  name      String
+  pin       String   // 4-digit PIN for scanner app login
+  isActive  Boolean  @default(true)
+
+  scans     Scan[]
+
+  @@map("baristas")
+}
+
+// ─── Loyalty Cards ────────────────────────────────────────────────────────────
+
+model Card {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id])
+
+  // Links to the customer (set after sign-up form on Marketing plan)
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id])
+
+  // PassKit identifier
+  passkitCardId String?   @unique
+
+  // State
+  stampCount    Int      @default(0)
+  totalStampsEarned Int  @default(0)
+  totalRewardsRedeemed Int @default(0)
+  isActive      Boolean  @default(true)
+
+  // QR barcode value (used to validate scans)
+  barcode       String   @unique @default(cuid())
+
+  scans         Scan[]
+
+  @@map("cards")
+}
+
+// ─── Scans (stamp events) ─────────────────────────────────────────────────────
+
+model Scan {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+
+  cardId      String
+  card        Card     @relation(fields: [cardId], references: [id])
+
+  baristaId   String?
+  barista     Barista? @relation(fields: [baristaId], references: [id])
+
+  type        ScanType @default(STAMP)
+  stampsAfter Int      // stamp count after this scan
+
+  @@map("scans")
+}
+
+enum ScanType {
+  STAMP     // normal stamp added
+  REDEEM    // reward redeemed (card reset to 0)
+}
+
+// ─── Customers (Marketing plan only) ─────────────────────────────────────────
+
+model Customer {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id])
+
+  // Collected on first scan
+  firstName   String
+  phone       String   // WhatsApp number (international format)
+  birthMonth  Int?     // 1–12
+  birthDay    Int?     // 1–31
+  consentAt   DateTime // when they checked the opt-in box
+
+  // State
+  isOptedIn   Boolean  @default(true)
+  lastVisitAt DateTime?
+
+  cards       Card[]
+  messages    Message[]
+
+  @@unique([clientId, phone])
+  @@map("customers")
+}
+
+// ─── WhatsApp Messages (Marketing plan) ───────────────────────────────────────
+
+model Message {
+  id           String        @id @default(cuid())
+  createdAt    DateTime      @default(now())
+
+  customerId   String
+  customer     Customer      @relation(fields: [customerId], references: [id])
+
+  campaignId   String?
+  campaign     Campaign?     @relation(fields: [campaignId], references: [id])
+
+  templateName String        // e.g. "slow_day_offer", "birthday_reward"
+  body         String        // rendered message text (with name substituted)
+
+  // WhatsApp delivery tracking
+  waMessageId  String?       @unique
+  status       MessageStatus @default(PENDING)
+  sentAt       DateTime?
+  deliveredAt  DateTime?
+  readAt       DateTime?
+
+  @@map("messages")
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  OPTED_OUT
+}
+
+// ─── Campaigns (Marketing plan) ───────────────────────────────────────────────
+
+model Campaign {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id])
+
+  name         String   // e.g. "Slow Tuesday offer — May 2026"
+  templateName String
+  offerText    String   // the custom offer the owner fills in
+  expiresAt    DateTime?
+
+  // Stats
+  sentCount    Int      @default(0)
+  deliveredCount Int    @default(0)
+  readCount    Int      @default(0)
+
+  messages     Message[]
+
+  @@map("campaigns")
+}

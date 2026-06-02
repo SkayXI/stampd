@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+.next/
+.dart_tool/
+build/
+
+# Env files
+.env
+.env.local
+
+# OS
+.DS_Store
+
+# Flutter
+*.g.dart
